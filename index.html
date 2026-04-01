@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ISAC-DOOM</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Prevents pull-to-refresh on mobile */
+        }
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        canvas {
+            display: block;
+        }
+        
+        /* HUD */
+        #hud {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 80px;
+            background-color: #1a1a1a;
+            border-top: 4px solid #444;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            color: #d00;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: inset 0 0 15px #000;
+            z-index: 10;
+        }
+        .hud-box {
+            background: #0a0a0a;
+            padding: 5px 20px;
+            border: 2px solid #333;
+            text-align: center;
+            min-width: 150px;
+        }
+        .hud-label {
+            font-size: 12px;
+            color: #777;
+            margin-bottom: 2px;
+        }
+        
+        /* Weapon overlay */
+        #weapon-container {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 250px;
+            z-index: 5;
+            pointer-events: none;
+        }
+        #weapon {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to right, #444 0%, #777 20%, #333 40%, #555 60%, #222 100%);
+            clip-path: polygon(40% 0, 60% 0, 65% 100%, 35% 100%);
+            position: absolute;
+            bottom: -20px;
+            transition: transform 0.1s;
+        }
+        #weapon.firing {
+            transform: translateY(20px) scale(1.05);
+        }
+        #muzzle-flash {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 80px;
+            background: radial-gradient(circle, #ff0 0%, #f00 40%, transparent 70%);
+            opacity: 0;
+            transition: opacity 0.05s;
+        }
+        #weapon.firing #muzzle-flash {
+            opacity: 1;
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            background-color: rgba(0, 255, 0, 0.5);
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Boss Health Bar */
+        #boss-ui {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50%;
+            text-align: center;
+            z-index: 10;
+        }
+        #boss-name {
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            text-shadow: 2px 2px #000;
+        }
+        #boss-hp-bg {
+            width: 100%;
+            height: 25px;
+            background: #222;
+            border: 3px solid #555;
+        }
+        #boss-hp-fill {
+            width: 100%;
+            height: 100%;
+            background: #d00;
+            transition: width 0.1s;
+        }
+
+        /* UI Screens */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.9);
+            color: #d00;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+        }
+        .screen-content {
+            border: 4px solid #a00;
+            padding: 40px;
+            background: #0a0a0a;
+            box-shadow: 10px 10px 0px #300;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        h1 { 
+            font-family: Impact, sans-serif;
+            font-size: 90px; 
+            margin: 0; 
+            color: #d00;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        p { font-size: 20px; color: #ccc; max-width: 500px; line-height: 1.6; margin: 0; }
+        
+        button {
+            padding: 15px 40px;
+            font-size: 24px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            background: #d00;
+            color: #fff;
+            border: 2px solid #fff;
+            cursor: pointer;
+            box-shadow: 5px 5px 0px #500;
+            width: 100%;
+        }
+        button:hover { 
+            background: #f00; 
+            transform: translate(-2px, -2px);
+            box-shadow: 7px 7px 0px #500;
+        }
+        
+        #damage-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 0, 0, 0);
+            pointer-events: none;
+            z-index: 8;
+            transition: background 0.1s;
+        }
+
+        /* Mobile Controls */
+        #mobile-controls {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 15;
+            pointer-events: none; /* Let touches pass through to specific zones */
+        }
+        #touch-move-zone {
+            position: absolute;
+            bottom: 80px; left: 0;
+            width: 50%; height: calc(100% - 80px);
+            pointer-events: auto;
+        }
+        #touch-look-zone {
+            position: absolute;
+            bottom: 80px; right: 0;
+            width: 50%; height: calc(100% - 80px);
+            pointer-events: auto;
+        }
+        #joystick-base {
+            position: absolute;
+            bottom: 20%; left: 20%;
+            width: 100px; height: 100px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            transform: translate(-50%, 50%);
+            display: none;
+            pointer-events: none;
+        }
+        #joystick-stick {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 40px; height: 40px;
+            background: rgba(200,0,0,0.5);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        .mobile-btn {
+            position: absolute;
+            pointer-events: auto;
+            background: rgba(200, 0, 0, 0.4);
+            border: 2px solid rgba(255,255,255,0.5);
+            color: #fff;
+            font-weight: bold;
+            font-size: 20px;
+            border-radius: 10px;
+            z-index: 20;
+        }
+        #btn-mobile-shoot {
+            bottom: 100px; right: 20px;
+            width: 80px; height: 80px;
+            border-radius: 50%;
+        }
+        #btn-mobile-pause {
+            top: 20px; right: 20px;
+            padding: 10px 20px;
+            width: auto;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="crosshair"></div>
+    <div id="damage-overlay"></div>
+    
+    <div id="ui-powerups" style="position:absolute; top: 15px; left: 15px; color: #0ff; font-size: 24px; text-shadow: 2px 2px #000; z-index: 10; font-weight: bold;"></div>
+    <div id="ui-timer" style="position:absolute; top: 15px; right: 15px; color: #ff0; font-size: 30px; text-shadow: 2px 2px #000; z-index: 10; font-weight: bold; display: none;">00:00.00</div>
+
+    <div id="boss-ui" class="hidden">
+        <div id="boss-name">Juden</div>
+        <div id="boss-hp-bg"><div id="boss-hp-fill"></div></div>
+    </div>
+
+    <div id="weapon-container">
+        <div id="weapon">
+            <div id="muzzle-flash"></div>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="hud-box">
+            <div class="hud-label">LEVEL</div>
+            <div id="ui-level">1</div>
+        </div>
+        <div class="hud-box">
+            <div class="hud-label">HEALTH</div>
+            <div id="ui-health">100%</div>
+        </div>
+        <div class="hud-box">
+            <div class="hud-label">AMMO</div>
+            <div id="ui-ammo">50</div>
+        </div>
+        <div class="hud-box">
+            <div class="hud-label">SCORE</div>
+            <div id="ui-score">0</div>
+        </div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="mobile-controls">
+        <div id="touch-move-zone"></div>
+        <div id="touch-look-zone"></div>
+        <div id="joystick-base"><div id="joystick-stick"></div></div>
+        <button id="btn-mobile-shoot" class="mobile-btn">FIRE</button>
+        <button id="btn-mobile-pause" class="mobile-btn">||</button>
+    </div>
+
+    <!-- UI Screens -->
+    <div id="start-screen" class="screen">
+        <div class="screen-content">
+            <h1>ISAC-DOOM</h1>
+            
+            <div style="width: 100%;">
+                <label for="level-select" style="font-size: 20px; font-weight: bold;">Level: </label>
+                <select id="level-select" style="font-size: 20px; font-family: 'Courier New', Courier, monospace; background: #222; color: #fff; border: 2px solid #777; padding: 5px; width: 100%; margin-top: 5px;">
+                    <option value="0">1. Isac's källare</option>
+                    <option value="1">2. Isac's Navel</option>
+                    <option value="2">3. Doris och Elsa</option>
+                    <option value="3">4. Isac's säng</option>
+                    <option value="4">5. Isac's Badrum</option>
+                    <option value="5">6. Isac's Vardagsrum</option>
+                    <option value="6">7. Isac's kök</option>
+                    <option value="7">8. Isac's Mage (Boss)</option>
+                </select>
+            </div>
+
+            <div style="margin-top: 15px; background: #222; padding: 10px; border: 2px dashed #777; width: 100%; box-sizing: border-box;">
+                <label style="color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <input type="checkbox" id="speedrun-toggle" style="width: 25px; height: 25px;">
+                    SPEEDRUN MODE
+                </label>
+            </div>
+
+            <button id="btn-start" style="margin-top: 20px;">NEW GAME</button>
+        </div>
+    </div>
+
+    <div id="pause-screen" class="screen hidden">
+        <div class="screen-content">
+            <h1>PAUSED</h1>
+            <button id="btn-resume" style="margin-bottom: 10px;">RESUME GAME</button>
+            <button id="btn-abort" style="background: #500;">ABORT TO MENU</button>
+        </div>
+    </div>
+
+    <div id="game-over-screen" class="screen hidden">
+        <div class="screen-content">
+            <h1>YOU DIED</h1>
+            <p>The monsters overwhelmed you. Your journey ends here.</p>
+            <button id="btn-restart">RESTART LEVEL</button>
+            <button id="btn-menu-from-death" style="background: #500; margin-top: 10px;">MAIN MENU</button>
+        </div>
+    </div>
+
+    <div id="win-screen" class="screen hidden">
+        <div class="screen-content">
+            <h1>VICTORY!</h1>
+            <p>You have slain the Overlord and survived.</p>
+            <h2 style="color:#fff; font-size: 40px; margin-top: 0;">Final Score: <span id="final-score">0</span></h2>
+            <button id="btn-play-again">PLAY AGAIN</button>
+        </div>
+    </div>
+</div>
+
+<!-- Include Three.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ==========================================
+// CONFIGURATION
+// ==========================================
+const MONSTER_IMAGE_ID = 'https://pub-1407f82391df4ab1951418d04be76914.r2.dev/uploads/8e4fd2a0-8544-4fa0-800a-016967867cba.jpg'; // Normal monster image ID or URL
+const BOSS_IMAGE_ID = 'https://pub-1407f82391df4ab1951418d04be76914.r2.dev/uploads/a19ade8a-c7ea-440b-9a25-8cc6aee07dad.png';    // Boss image ID or URL
+
+/**
+ * AUDIO ENGINE (Realistic Procedural Audio)
+ */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+const noiseBufferSize = audioCtx.sampleRate * 2;
+const noiseBuffer = audioCtx.createBuffer(1, noiseBufferSize, audioCtx.sampleRate);
+const noiseData = noiseBuffer.getChannelData(0);
+for (let i = 0; i < noiseBufferSize; i++) {
+    noiseData[i] = Math.random() * 2 - 1;
+}
+
+function playSound(type) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+
+    if (type === 'shoot') {
+        const source = audioCtx.createBufferSource();
+        source.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2000, now);
+        filter.frequency.exponentialRampToValueAtTime(100, now + 0.3);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.8, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        source.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        source.start(now); source.stop(now + 0.3);
+    } else if (type === 'hurt') {
+        const source = audioCtx.createBufferSource();
+        source.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(400, now);
+        filter.frequency.exponentialRampToValueAtTime(100, now + 0.2);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(1.0, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+        source.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        source.start(now); source.stop(now + 0.2);
+    } else if (type === 'monster_die' || type === 'boss_die') {
+        const duration = type === 'boss_die' ? 2.0 : 0.6;
+        const source = audioCtx.createBufferSource();
+        source.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(800, now);
+        filter.frequency.exponentialRampToValueAtTime(50, now + duration);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(type === 'boss_die' ? 1.0 : 0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+        source.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        source.start(now); source.stop(now + duration);
+    } else if (type === 'pickup' || type === 'powerup') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'pickup') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(400, now);
+            osc.frequency.linearRampToValueAtTime(800, now + 0.1);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now); osc.stop(now + 0.1);
+        } else {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(300, now);
+            osc.frequency.linearRampToValueAtTime(600, now + 0.3);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+            osc.start(now); osc.stop(now + 0.3);
+        }
+    } else if (type === 'enemy_shoot') {
+        const source = audioCtx.createBufferSource();
+        source.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1000, now);
+        filter.frequency.linearRampToValueAtTime(200, now + 0.3);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        source.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        source.start(now); source.stop(now + 0.3);
+    }
+}
+
+/**
+ * ASSET GENERATION
+ */
+function createWallTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#6e2c00';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#3e1c00';
+    for(let y=0; y<64; y+=16) {
+        ctx.fillRect(0, y, 64, 2); 
+        for(let x=0; x<64; x+=32) {
+            let offset = (y/16) % 2 === 0 ? 0 : 16;
+            ctx.fillRect(x + offset, y, 2, 16); 
+        }
+    }
+    for(let i=0; i<400; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)';
+        ctx.fillRect(Math.random()*64, Math.random()*64, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter; 
+    return tex;
+}
+
+function createFloorTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#333'; ctx.fillRect(0,0,64,64);
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 62, 62);
+    ctx.fillStyle = '#000';
+    const r = 2;
+    ctx.beginPath(); ctx.arc(8, 8, r, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(56, 8, r, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, 56, r, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(56, 56, r, 0, Math.PI*2); ctx.fill();
+    for(let i=0; i<300; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(Math.random()*64, Math.random()*64, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(30, 30);
+    return tex;
+}
+
+function createCeilingTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#111'; ctx.fillRect(0,0,32,32);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(32,32); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(32,0); ctx.lineTo(0,32); ctx.stroke();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(40, 40);
+    return tex;
+}
+
+function createMonsterFallbackTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.fillStyle = '#ffe0bd'; 
+    ctx.beginPath(); ctx.ellipse(128, 160, 90, 70, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(128, 60, 40, 30, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(128, 35, 35, 12, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(110, 55); ctx.lineTo(120, 65); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(146, 55); ctx.lineTo(136, 65); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(128, 75, 15, 5, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(80, 130); ctx.quadraticCurveTo(100, 150, 120, 130); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(136, 130); ctx.quadraticCurveTo(156, 150, 176, 130); ctx.stroke();
+    ctx.beginPath(); ctx.arc(100, 135, 3, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(156, 140, 3, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(128, 190, 2, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(38, 140); ctx.lineTo(10, 80); ctx.stroke(); 
+    ctx.beginPath(); ctx.moveTo(0, 90); ctx.lineTo(20, 70); ctx.stroke(); 
+    ctx.beginPath(); ctx.moveTo(218, 140); ctx.lineTo(246, 80); ctx.stroke(); 
+    ctx.beginPath(); ctx.moveTo(256, 90); ctx.lineTo(236, 70); ctx.stroke(); 
+    ctx.beginPath(); ctx.moveTo(90, 225); ctx.lineTo(80, 250); ctx.lineTo(60, 245); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(166, 225); ctx.lineTo(176, 250); ctx.lineTo(196, 245); ctx.stroke();
+    return new THREE.CanvasTexture(canvas);
+}
+
+let monsterTexture = createMonsterFallbackTexture(); 
+let bossTexture = createMonsterFallbackTexture();
+
+function loadMonsterImage(src, targetTexture) {
+    const img = new Image();
+    img.crossOrigin = "Anonymous"; // Crucial for external URLs
+    img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 256, 256);
+        targetTexture.image = canvas;
+        targetTexture.needsUpdate = true;
+    };
+    img.onerror = () => {
+        console.warn(`Failed to load image from ${src}. Using fallback.`);
+    }
+    img.src = src;
+}
+loadMonsterImage(MONSTER_IMAGE_ID, monsterTexture);
+loadMonsterImage(BOSS_IMAGE_ID, bossTexture);
+
+function createProjectileTexture(color1, color2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 5, 32, 32, 30);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(0.3, color1);
+    grad.addColorStop(0.7, color2);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,64,64);
+    return new THREE.CanvasTexture(canvas);
+}
+// Projectiles: normal vs boss
+const texEnemyProjectile = createProjectileTexture('#ff0', '#f00'); // Standard fire
+const texBossProjectile = createProjectileTexture('#f0f', '#50a'); // Purple magic
+
+function createItemTexture(color, label) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(32, 32, 20, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '20px Courier'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, 32, 32);
+    return new THREE.CanvasTexture(canvas);
+}
+const texHealth = createItemTexture('#0f0', '+H');
+const texAmmo = createItemTexture('#ff0', '+A');
+const texExit = createItemTexture('#00f', 'EXIT');
+const texSpeed = createItemTexture('#0ff', 'SPD');
+const texDamage = createItemTexture('#f0f', 'DMG');
+
+/**
+ * MAP DATA (B = Boss)
+ * Modified specific levels (2, 4, 8) to ensure 'E' exits exist and are in open space per user request.
+ */
+const maps = [
+    [ // Level 1 - The Start
+        "11111111111111111111",
+        "1P000000000000000001",
+        "10011111111111111001",
+        "1001000000000001M001",
+        "10010111111111010001",
+        "1000000H001M00000001",
+        "10010111101111010001",
+        "1S0101M00000010100D1",
+        "10010111111111010001",
+        "100100000M000001A001",
+        "10011111111111110001",
+        "100000000M00000000E1",
+        "11111111111111111111"
+    ],
+    [ // Level 2 - The Maze
+        "111111111111111111111",
+        "1P00M1000000H010000A1",
+        "101101011111101011101",
+        "10100001M0001M1000101",
+        "1M1011010110101110101",
+        "1010010001A0001000101",
+        "101111111111101011101",
+        "1000M00000M0001S00101",
+        "111110111111111110101",
+        "10000010000M000000101",
+        "101111101110111111101",
+        "10D0001010001M00000E1",
+        "111111111111111111111"
+    ],
+    [ // Level 3 - Monster Den
+        "11111111111111111111",
+        "1P000M000M000M0000A1",
+        "10111101111011110111",
+        "101H0101A0101M0101S1",
+        "10M00M00M000M0010111",
+        "11110111101111010001",
+        "1E0000M0000000010M01",
+        "11111110111111110001",
+        "1D000000000M00000001",
+        "11111111111111111111"
+    ],
+    [ // Level 4 - Pillar of Skulls (Fixed E position)
+        "111111111111111111",
+        "1P00000M00000010S1",
+        "100000010000001001",
+        "100M0011100M001001",
+        "100000010000001001",
+        "1000111111100010M1",
+        "10M000000000M01001",
+        "10H0000M0000A01001",
+        "111111101111111001",
+        "100M0000000M000001",
+        "1000011111100000E1", 
+        "111111111111111111"
+    ],
+    [ // Level 5 - Boss Arena
+        "1111111111111111111",
+        "1H0A00000000000A0H1",
+        "10S000M00000M000D01",
+        "100M00001110000M001",
+        "1000001111111000001",
+        "1P000M1111111M000E1",
+        "1000001111111000001",
+        "100M00001110000M001",
+        "10D000M00000M000S01",
+        "1H0A00000000000A0H1",
+        "1111111111111111111"
+    ],
+    [ // Level 6 - Blood Bath
+        "1111111111111111111",
+        "1P00001000001000001",
+        "1011M01011M01011M01",
+        "1000000000000000001",
+        "1011011011011011011",
+        "1M0000M00A00M0000M1",
+        "1101101101101101101",
+        "100000000S000000001",
+        "10M11010M11010M1101",
+        "1H00001D00001E00001",
+        "1111111111111111111"
+    ],
+    [ // Level 7 - The Core
+        "111111111111111111111",
+        "1P00000001A10000000M1",
+        "101111110101011111101",
+        "101M0001010101000M101",
+        "101011010000010110101",
+        "10001S0111011101D0001",
+        "1010110000M0000110101",
+        "101M0001110111000M101",
+        "101111110000011111101",
+        "1M00000001110000000E1",
+        "111111111111111111111"
+    ],
+    [ // Level 8 - ISAC'S DOOM (BOSS LEVEL) (Added E per request)
+        "111111111111111111111111",
+        "1P0000000000000000000001",
+        "100010000000000000100001",
+        "100010000000000000100001",
+        "1A0000001111110000000001",
+        "1000000010000100000000A1",
+        "1S0M0000100B0100000M00D1",
+        "100000001000010000000001",
+        "1A00000011001100000000A1",
+        "100010000000000000100001",
+        "1H001000000M0000E01000H1",
+        "111111111111111111111111"
+    ]
+];
+
+const levelThemes = [
+    { wall: 0xaa8866, floor: 0x555555, ceil: 0x222222, light: 0xffffff },
+    { wall: 0x6688aa, floor: 0x334455, ceil: 0x111122, light: 0xddddff },
+    { wall: 0xaa5555, floor: 0x552222, ceil: 0x220000, light: 0xffbbbb },
+    { wall: 0x55aa55, floor: 0x224422, ceil: 0x002200, light: 0xccffcc },
+    { wall: 0xff4444, floor: 0x661111, ceil: 0x330000, light: 0xffaaaa },
+    { wall: 0x880000, floor: 0x330000, ceil: 0x110000, light: 0xff5555 },
+    { wall: 0x9955ff, floor: 0x331166, ceil: 0x110033, light: 0xddaaff },
+    { wall: 0x330000, floor: 0x110000, ceil: 0x000000, light: 0xff2222 }  // Boss Red
+];
+
+/**
+ * GAME ENGINE STATE & SETUP
+ */
+const TILE_SIZE = 4;
+const WALL_HEIGHT = 4;
+
+let scene, camera, renderer;
+let walls = [];
+let monsters = [];
+let items = [];
+let enemyProjectiles = [];
+let levelMeshes = [];
+let mapGrid = [];
+
+let currentLevelIndex = 0;
+let isPlaying = false;
+let isPaused = false;
+let lastTime = performance.now();
+let ambientLight, dirLight;
+
+// Player State
+let currentWeapon = 'shotgun'; // 'shotgun' or 'pistol'
+
+let player = {
+    x: 0, z: 0,
+    yaw: 0, pitch: 0,
+    health: 100, ammo: 50, score: 0,
+    baseSpeed: 15.0, speed: 15.0,
+    baseDamage: 15, damage: 15,
+    radius: 1.0,
+    canShoot: true,
+    bobTimer: 0,
+    speedTimer: 0,
+    damageTimer: 0
+};
+
+// Input State
+const keys = { w: false, a: false, s: false, d: false };
+
+// UI Elements
+const uiHealth = document.getElementById('ui-health');
+const uiAmmo = document.getElementById('ui-ammo');
+const uiScore = document.getElementById('ui-score');
+const uiLevel = document.getElementById('ui-level');
+const uiPowerups = document.getElementById('ui-powerups');
+const bossUI = document.getElementById('boss-ui');
+const bossHpFill = document.getElementById('boss-hp-fill');
+const weaponEl = document.getElementById('weapon');
+const damageOverlay = document.getElementById('damage-overlay');
+
+const startScreen = document.getElementById('start-screen');
+const pauseScreen = document.getElementById('pause-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const winScreen = document.getElementById('win-screen');
+const finalScoreEl = document.getElementById('final-score');
+
+// Mobile specific inputs
+let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+let joyX = 0, joyY = 0; // -1 to 1
+let activeLookTouchId = null;
+let lastLookX = 0;
+let lastLookY = 0;
+
+let isSpeedrun = false;
+let currentLevelTime = 0;
+
+window.onload = function() {
+    init();
+}
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    
+    renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.getElementById('game-container').appendChild(renderer.domElement);
+
+    ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    scene.add(ambientLight);
+    
+    dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    dirLight.position.set(10, 20, 10);
+    scene.add(dirLight);
+
+    setupInputs();
+    setupMobileControls();
+    setupUI();
+    
+    if (isMobile) {
+        document.getElementById('mobile-controls').style.display = 'block';
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function buildLevel(levelIndex) {
+    // Clean up previous level
+    levelMeshes.forEach(m => scene.remove(m));
+    levelMeshes = [];
+    walls = [];
+    monsters.forEach(m => scene.remove(m.mesh));
+    monsters = [];
+    items.forEach(i => scene.remove(i.mesh));
+    items = [];
+    enemyProjectiles.forEach(p => scene.remove(p.mesh));
+    enemyProjectiles = [];
+    
+    bossUI.classList.add('hidden');
+    document.getElementById('ui-timer').style.display = isSpeedrun ? 'block' : 'none';
+    currentLevelTime = 0;
+
+    const mapData = maps[levelIndex];
+    const theme = levelThemes[levelIndex];
+    mapGrid = mapData;
+
+    if (levelIndex === 7) {
+        theme.light = 0xff8888; // Brighter red
+        ambientLight.intensity = 0.9;
+        dirLight.intensity = 1.0;
+    } else {
+        ambientLight.intensity = 0.4;
+        dirLight.intensity = 0.6;
+    }
+
+    // Set Scene Background Color dynamically
+    scene.background = new THREE.Color(theme.ceil);
+    ambientLight.color.setHex(theme.light);
+
+    const wallTex = createWallTexture();
+    const floorTex = createFloorTexture();
+    
+    const wallMat = new THREE.MeshLambertMaterial({ map: wallTex, color: theme.wall });
+    const floorMat = new THREE.MeshLambertMaterial({ map: floorTex, color: theme.floor });
+
+    // Build map grid
+    for(let z = 0; z < mapData.length; z++) {
+        for(let x = 0; x < mapData[z].length; x++) {
+            let char = mapData[z][x];
+            let px = x * TILE_SIZE;
+            let pz = z * TILE_SIZE;
+
+            if (char === '1') {
+                let geo = new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, TILE_SIZE);
+                let mesh = new THREE.Mesh(geo, wallMat);
+                mesh.position.set(px, WALL_HEIGHT/2, pz);
+                scene.add(mesh);
+                levelMeshes.push(mesh);
+                walls.push({ x: px, z: pz, size: TILE_SIZE });
+            } else if (char === 'P') {
+                player.x = px;
+                player.z = pz;
+                camera.position.set(px, WALL_HEIGHT/2, pz);
+            } else if (char === 'M') {
+                spawnMonster(px, pz, false);
+            } else if (char === 'B') {
+                spawnMonster(px, pz, true);
+            } else if (['H', 'A', 'S', 'D', 'E'].includes(char)) {
+                spawnItem(px, pz, char);
+            }
+        }
+    }
+
+    // Add floor plane
+    let floorW = mapData[0].length * TILE_SIZE;
+    let floorH = mapData.length * TILE_SIZE;
+    let planeGeo = new THREE.PlaneGeometry(floorW, floorH);
+    let planeMesh = new THREE.Mesh(planeGeo, floorMat);
+    planeMesh.rotation.x = -Math.PI / 2;
+    planeMesh.position.set(floorW/2 - TILE_SIZE/2, 0, floorH/2 - TILE_SIZE/2);
+    scene.add(planeMesh);
+    levelMeshes.push(planeMesh);
+
+    updateHUD();
+}
+
+function spawnMonster(x, z, isBoss) {
+    let mat = new THREE.SpriteMaterial({ map: isBoss ? bossTexture : monsterTexture, color: 0xffffff });
+    let sprite = new THREE.Sprite(mat);
+    sprite.scale.set(TILE_SIZE * (isBoss ? 1.5 : 0.8), TILE_SIZE * (isBoss ? 1.5 : 0.8), 1);
+    sprite.position.set(x, WALL_HEIGHT/2, z);
+    scene.add(sprite);
+    
+    // INCREASED BOSS HP TO 2500 (5x normal typical game values)
+    let hp = isBoss ? 2500 : 100;
+
+    let monsterData = {
+        mesh: sprite, x: x, z: z, 
+        isBoss: isBoss, hp: hp, maxHp: hp,
+        radius: isBoss ? 1.5 : 0.8,
+        speed: isBoss ? 10.0 : 8.0,
+        yaw: 0,
+        attackTimer: isBoss ? 1.5 : 2.0,
+        bossState: 'idle',
+        bossTimer: 3.0 // Boss randomly changes ability every 3s
+    };
+    monsters.push(monsterData);
+
+    if (isBoss) {
+        bossUI.classList.remove('hidden');
+        updateBossHP(monsterData);
+    }
+}
+
+function spawnItem(x, z, type) {
+    let tex = type === 'H' ? texHealth : 
+              type === 'A' ? texAmmo : 
+              type === 'S' ? texSpeed : 
+              type === 'D' ? texDamage : texExit;
+              
+    let mat = new THREE.SpriteMaterial({ map: tex });
+    let sprite = new THREE.Sprite(mat);
+    sprite.scale.set(TILE_SIZE * 0.5, TILE_SIZE * 0.5, 1);
+    sprite.position.set(x, WALL_HEIGHT/4, z);
+    scene.add(sprite);
+    
+    items.push({ mesh: sprite, x: x, z: z, type: type, floatOffset: Math.random() * Math.PI });
+}
+
+function fireEnemyProjectile(source, angle, isBossMagic) {
+    let mat = new THREE.SpriteMaterial({ map: isBossMagic ? texBossProjectile : texEnemyProjectile });
+    let sprite = new THREE.Sprite(mat);
+    sprite.scale.set(1.5, 1.5, 1);
+    sprite.position.set(source.x, WALL_HEIGHT/2, source.z);
+    scene.add(sprite);
+
+    enemyProjectiles.push({
+        mesh: sprite,
+        x: source.x, z: source.z,
+        vx: Math.sin(angle) * (isBossMagic ? 18.0 : 15.0),
+        vz: Math.cos(angle) * (isBossMagic ? 18.0 : 15.0),
+        damage: isBossMagic ? 20 : 10
+    });
+    playSound('enemy_shoot');
+}
+
+// ----------------------------------------------------
+// LINE OF SIGHT & GRID MATH
+// ----------------------------------------------------
+function hasLineOfSight(x1, z1, x2, z2) {
+    // Stepping algorithm on the logical grid to prevent shooting/seeing through walls
+    let dx = x2 - x1;
+    let dz = z2 - z1;
+    let dist = Math.hypot(dx, dz);
+    let steps = Math.ceil(dist / (TILE_SIZE / 4)); // Sub-tile precision checks
+
+    for (let i = 0; i <= steps; i++) {
+        let cx = x1 + dx * (i / steps);
+        let cz = z1 + dz * (i / steps);
+        
+        let gridX = Math.round(cx / TILE_SIZE);
+        let gridZ = Math.round(cz / TILE_SIZE);
+        
+        if (mapGrid[gridZ] && mapGrid[gridZ][gridX] === '1') {
+            return false; // Path blocked by wall
+        }
+    }
+    return true; // Clear path
+}
+
+function checkWallCollision(x, z, radius) {
+    // Basic AABB check against walls array
+    for (let w of walls) {
+        if (x + radius > w.x - w.size/2 && x - radius < w.x + w.size/2 &&
+            z + radius > w.z - w.size/2 && z - radius < w.z + w.size/2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ----------------------------------------------------
+// INPUT SETUP
+// ----------------------------------------------------
+function setupInputs() {
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'w' || e.key === 'W') keys.w = true;
+        if (e.key === 'a' || e.key === 'A') keys.a = true;
+        if (e.key === 's' || e.key === 'S') keys.s = true;
+        if (e.key === 'd' || e.key === 'D') keys.d = true;
+        if (e.key === 'Escape' && isPlaying) togglePause();
+    });
+    document.addEventListener('keyup', (e) => {
+        if (e.key === 'w' || e.key === 'W') keys.w = false;
+        if (e.key === 'a' || e.key === 'A') keys.a = false;
+        if (e.key === 's' || e.key === 'S') keys.s = false;
+        if (e.key === 'd' || e.key === 'D') keys.d = false;
+    });
+
+    document.addEventListener('mousedown', (e) => {
+        if (!isPlaying || isPaused) return;
+        if (!isMobile && document.pointerLockElement !== document.body) {
+            document.body.requestPointerLock();
+            return;
+        }
+        if (!isMobile && e.button === 0) playerShoot();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isPlaying || isPaused) return;
+        if (document.pointerLockElement === document.body) {
+            player.yaw -= e.movementX * 0.002;
+            player.pitch -= e.movementY * 0.002;
+            player.pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, player.pitch));
+        }
+    });
+}
+
+function setupMobileControls() {
+    const tzMove = document.getElementById('touch-move-zone');
+    const tzLook = document.getElementById('touch-look-zone');
+    const btnShoot = document.getElementById('btn-mobile-shoot');
+    const jBase = document.getElementById('joystick-base');
+    const jStick = document.getElementById('joystick-stick');
+
+    let baseRect = null;
+    let moveTouchId = null;
+
+    tzMove.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        moveTouchId = t.identifier;
+        jBase.style.display = 'block';
+        jBase.style.left = t.clientX + 'px';
+        jBase.style.bottom = (window.innerHeight - t.clientY) + 'px';
+        baseRect = jBase.getBoundingClientRect();
+        joyX = 0; joyY = 0;
+    }, {passive: false});
+
+    tzMove.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for(let i=0; i<e.changedTouches.length; i++) {
+            if(e.changedTouches[i].identifier === moveTouchId) {
+                const t = e.changedTouches[i];
+                let dx = t.clientX - (baseRect.left + 50);
+                let dy = t.clientY - (baseRect.top + 50);
+                let dist = Math.hypot(dx, dy);
+                if(dist > 50) { dx = (dx/dist)*50; dy = (dy/dist)*50; }
+                jStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                joyX = dx / 50; joyY = dy / 50;
+            }
+        }
+    }, {passive: false});
+
+    const endMove = (e) => {
+        for(let i=0; i<e.changedTouches.length; i++) {
+            if(e.changedTouches[i].identifier === moveTouchId) {
+                moveTouchId = null;
+                jBase.style.display = 'none';
+                jStick.style.transform = `translate(-50%, -50%)`;
+                joyX = 0; joyY = 0;
+            }
+        }
+    };
+    tzMove.addEventListener('touchend', endMove);
+    tzMove.addEventListener('touchcancel', endMove);
+
+    tzLook.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        activeLookTouchId = t.identifier;
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+    }, {passive: false});
+
+    tzLook.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for(let i=0; i<e.changedTouches.length; i++) {
+            if(e.changedTouches[i].identifier === activeLookTouchId) {
+                const t = e.changedTouches[i];
+                let dx = t.clientX - lastLookX;
+                let dy = t.clientY - lastLookY;
+                player.yaw -= dx * 0.005;
+                player.pitch -= dy * 0.005;
+                player.pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, player.pitch));
+                lastLookX = t.clientX;
+                lastLookY = t.clientY;
+            }
+        }
+    }, {passive: false});
+
+    const endLook = (e) => {
+        for(let i=0; i<e.changedTouches.length; i++) {
+            if(e.changedTouches[i].identifier === activeLookTouchId) { activeLookTouchId = null; }
+        }
+    };
+    tzLook.addEventListener('touchend', endLook);
+    tzLook.addEventListener('touchcancel', endLook);
+
+    btnShoot.addEventListener('touchstart', (e) => { e.preventDefault(); playerShoot(); });
+}
+
+function setupUI() {
+    document.getElementById('btn-start').onclick = () => {
+        currentLevelIndex = parseInt(document.getElementById('level-select').value);
+        isSpeedrun = document.getElementById('speedrun-toggle').checked;
+        startGame();
+    };
+    document.getElementById('btn-resume').onclick = togglePause;
+    document.getElementById('btn-abort').onclick = () => { window.location.reload(); };
+    document.getElementById('btn-restart').onclick = () => { startGame(); };
+    document.getElementById('btn-menu-from-death').onclick = () => { window.location.reload(); };
+    document.getElementById('btn-play-again').onclick = () => { window.location.reload(); };
+    document.getElementById('btn-mobile-pause').onclick = togglePause;
+}
+
+// ----------------------------------------------------
+// GAME LOGIC
+// ----------------------------------------------------
+function startGame() {
+    player.health = 100;
+    player.ammo = 50;
+    player.score = 0;
+    player.speed = player.baseSpeed;
+    player.damage = player.baseDamage;
+    player.speedTimer = 0;
+    player.damageTimer = 0;
+    
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    
+    buildLevel(currentLevelIndex);
+    isPlaying = true;
+    isPaused = false;
+    lastTime = performance.now();
+    
+    if (!isMobile) document.body.requestPointerLock();
+}
+
+function togglePause() {
+    isPaused = !isPaused;
+    if (isPaused) {
+        pauseScreen.classList.remove('hidden');
+        if (!isMobile) document.exitPointerLock();
+    } else {
+        pauseScreen.classList.add('hidden');
+        lastTime = performance.now();
+        if (!isMobile) document.body.requestPointerLock();
+    }
+}
+
+function updateHUD() {
+    uiLevel.innerText = currentLevelIndex + 1;
+    uiHealth.innerText = player.health + "%";
+    uiAmmo.innerText = player.ammo;
+    uiScore.innerText = player.score;
+    
+    let pows = [];
+    if(player.speedTimer > 0) pows.push(`SPD: ${Math.ceil(player.speedTimer)}s`);
+    if(player.damageTimer > 0) pows.push(`DMG: ${Math.ceil(player.damageTimer)}s`);
+    
+    uiPowerups.innerText = pows.join(" | ");
+}
+
+function updateBossHP(boss) {
+    let percent = Math.max(0, (boss.hp / boss.maxHp) * 100);
+    bossHpFill.style.width = percent + "%";
+}
+
+function playerShoot() {
+    if (!player.canShoot || player.ammo <= 0) return;
+    
+    player.ammo--;
+    player.canShoot = false;
+    updateHUD();
+    playSound('shoot');
+
+    weaponEl.classList.add('firing');
+    setTimeout(() => weaponEl.classList.remove('firing'), 100);
+
+    // Auto-Aim Logic (requires Line of Sight so player cannot shoot through walls)
+    let pDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    pDir.y = 0; pDir.normalize();
+
+    let hitMonster = null;
+    let minDist = 1000;
+    let minAngle = 0.25; // Target Cone
+
+    monsters.forEach(m => {
+        let mDir = new THREE.Vector3(m.x - player.x, 0, m.z - player.z);
+        let dist = mDir.length();
+        mDir.normalize();
+        let angle = pDir.angleTo(mDir);
+
+        if (angle < minAngle && dist < minDist) {
+            // STRICT WALL CHECK: No shooting through walls!
+            if (hasLineOfSight(player.x, player.z, m.x, m.z)) {
+                minDist = dist;
+                hitMonster = m;
+            }
+        }
+    });
+
+    if (hitMonster) {
+        hitMonster.hp -= player.damage;
+        if(hitMonster.isBoss) updateBossHP(hitMonster);
+        
+        if (hitMonster.hp <= 0) {
+            playSound(hitMonster.isBoss ? 'boss_die' : 'monster_die');
+            player.score += hitMonster.isBoss ? 1000 : 100;
+            scene.remove(hitMonster.mesh);
+            monsters = monsters.filter(mx => mx !== hitMonster);
+            updateHUD();
+            
+            if (hitMonster.isBoss) {
+                bossUI.classList.add('hidden');
+            }
+        } else {
+            playSound('hurt');
+            // Flash red on hit
+            hitMonster.mesh.material.color.setHex(0xff0000);
+            setTimeout(() => { if(hitMonster && hitMonster.mesh) hitMonster.mesh.material.color.setHex(0xffffff); }, 100);
+        }
+    }
+
+    setTimeout(() => player.canShoot = true, 300);
+}
+
+function takeDamage(amt) {
+    player.health -= amt;
+    updateHUD();
+    playSound('hurt');
+    damageOverlay.style.background = 'rgba(255,0,0,0.5)';
+    setTimeout(() => damageOverlay.style.background = 'rgba(255,0,0,0)', 100);
+    
+    if(player.health <= 0) {
+        isPlaying = false;
+        gameOverScreen.classList.remove('hidden');
+        document.exitPointerLock();
+    }
+}
+
+function nextLevel() {
+    // RESET BUFFS on transition
+    player.speed = player.baseSpeed;
+    player.speedTimer = 0;
+    player.damage = player.baseDamage;
+    player.damageTimer = 0;
+    uiPowerups.innerText = "";
+    
+    currentLevelIndex++;
+    if (currentLevelIndex >= maps.length) {
+        isPlaying = false;
+        winScreen.classList.remove('hidden');
+        finalScoreEl.innerText = player.score;
+        document.exitPointerLock();
+    } else {
+        buildLevel(currentLevelIndex);
+    }
+}
+
+// ----------------------------------------------------
+// UPDATE LOOPS
+// ----------------------------------------------------
+function updatePlayer(dt) {
+    if (player.speedTimer > 0) {
+        player.speedTimer -= dt;
+        if (player.speedTimer <= 0) { player.speed = player.baseSpeed; updateHUD(); }
+    }
+    if (player.damageTimer > 0) {
+        player.damageTimer -= dt;
+        if (player.damageTimer <= 0) { player.damage = player.baseDamage; updateHUD(); }
+    }
+
+    let moveX = 0;
+    let moveZ = 0;
+
+    if (!isMobile) {
+        if (keys.w) moveZ = -1;
+        if (keys.s) moveZ = 1;
+        if (keys.a) moveX = -1;
+        if (keys.d) moveX = 1;
+    } else {
+        moveX = joyX;
+        moveZ = joyY;
+    }
+
+    if (moveX !== 0 || moveZ !== 0) {
+        let angle = Math.atan2(moveX, moveZ);
+        let moveYaw = player.yaw + angle;
+        
+        let dx = Math.sin(moveYaw) * player.speed * dt;
+        let dz = Math.cos(moveYaw) * player.speed * dt;
+
+        if (!checkWallCollision(player.x + dx, player.z, player.radius)) player.x += dx;
+        if (!checkWallCollision(player.x, player.z + dz, player.radius)) player.z += dz;
+
+        player.bobTimer += dt * 10;
+    } else {
+        player.bobTimer = 0;
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    let bobOffset = Math.sin(player.bobTimer) * 0.15;
+    camera.position.set(player.x, (WALL_HEIGHT/2) + bobOffset, player.z);
+}
+
+function updateMonsters(dt) {
+    monsters.forEach(m => {
+        let dist = Math.hypot(player.x - m.x, player.z - m.z);
+        m.yaw = Math.atan2(player.x - m.x, player.z - m.z);
+        let visible = hasLineOfSight(m.x, m.z, player.x, player.z);
+
+        // ENHANCED BOSS ABILITIES
+        if (m.isBoss) {
+            m.bossTimer -= dt;
+            if (m.bossTimer <= 0) {
+                const abilities = ['triple', 'spread', 'summon', 'charge'];
+                m.bossState = abilities[Math.floor(Math.random() * abilities.length)];
+                m.bossTimer = 3.0; // Trigger ability every 3s
+            }
+
+            if (m.bossState === 'triple') {
+                fireEnemyProjectile(m, m.yaw - 0.2, true);
+                fireEnemyProjectile(m, m.yaw, true);
+                fireEnemyProjectile(m, m.yaw + 0.2, true);
+                m.bossState = 'idle';
+            } else if (m.bossState === 'spread') {
+                for(let i=0; i<8; i++) {
+                    fireEnemyProjectile(m, (Math.PI*2/8) * i, true);
+                }
+                m.bossState = 'idle';
+            } else if (m.bossState === 'summon') {
+                // Summon a normal monster!
+                spawnMonster(m.x + (Math.random()*4-2), m.z + (Math.random()*4-2), false);
+                m.bossState = 'idle';
+            } else if (m.bossState === 'charge') {
+                m.speedMultiplier = 2.5; // HUGE speed boost
+                setTimeout(() => { m.speedMultiplier = 1.0; }, 1000);
+                m.bossState = 'idle';
+            }
+        }
+
+        // Standard Attack
+        m.attackTimer -= dt;
+        if (m.attackTimer <= 0 && dist < 50 && visible) {
+            if (!m.isBoss) { // Boss uses abilities instead
+                fireEnemyProjectile(m, m.yaw, false);
+            }
+            m.attackTimer = m.isBoss ? 1.5 : 2.0;
+        }
+
+        // ENHANCED NAVIGATION (Wall-Slide mechanics)
+        if (dist > 3.0 && visible || dist < 15.0) {
+            let spd = m.isBoss ? (10.0 * (m.speedMultiplier || 1.0)) : m.speed;
+            let moveX = Math.sin(m.yaw) * spd * dt;
+            let moveZ = Math.cos(m.yaw) * spd * dt;
+
+            let canMoveX = !checkWallCollision(m.x + moveX, m.z, m.radius);
+            let canMoveZ = !checkWallCollision(m.x, m.z + moveZ, m.radius);
+
+            if (canMoveX && canMoveZ) {
+                m.x += moveX;
+                m.z += moveZ;
+            } else if (canMoveX && !canMoveZ) {
+                m.x += moveX * 1.5; // Slide on X
+            } else if (!canMoveX && canMoveZ) {
+                m.z += moveZ * 1.5; // Slide on Z
+            } else {
+                // Jiggle logic if totally stuck
+                m.x += (Math.random() - 0.5);
+                m.z += (Math.random() - 0.5);
+            }
+        }
+
+        m.mesh.position.set(m.x, WALL_HEIGHT/2, m.z);
+    });
+}
+
+function updateProjectiles(dt) {
+    for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        let p = enemyProjectiles[i];
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+        p.mesh.position.set(p.x, WALL_HEIGHT/2, p.z);
+
+        // Hit Player?
+        let distToPlayer = Math.hypot(player.x - p.x, player.z - p.z);
+        if (distToPlayer < player.radius + 0.5) {
+            takeDamage(p.damage);
+            scene.remove(p.mesh);
+            enemyProjectiles.splice(i, 1);
+            continue;
+        }
+
+        // Hit Wall?
+        if (checkWallCollision(p.x, p.z, 0.5)) {
+            scene.remove(p.mesh);
+            enemyProjectiles.splice(i, 1);
+        }
+    }
+}
+
+function updateItems(dt) {
+    for (let i = items.length - 1; i >= 0; i--) {
+        let item = items[i];
+        
+        // Hover animation
+        item.floatOffset += dt * 2;
+        item.mesh.position.y = (WALL_HEIGHT/4) + Math.sin(item.floatOffset) * 0.2;
+
+        // Pickup collision
+        let dist = Math.hypot(player.x - item.x, player.z - item.z);
+        if (dist < player.radius + 1.0) {
+            
+            if (item.type === 'E') {
+                // REQUIREMENT: Must kill all enemies!
+                if (monsters.length > 0) {
+                    uiPowerups.innerText = "KILL ALL ENEMIES TO EXIT!";
+                    // Only flash temporarily so we don't hide active buffs forever
+                    setTimeout(() => { if(uiPowerups.innerText === "KILL ALL ENEMIES TO EXIT!") updateHUD(); }, 1500);
+                } else {
+                    playSound('powerup');
+                    scene.remove(item.mesh);
+                    items.splice(i, 1);
+                    nextLevel();
+                }
+            } else {
+                // Normal items
+                playSound(item.type === 'H' || item.type === 'A' ? 'pickup' : 'powerup');
+                
+                if (item.type === 'H') player.health = Math.min(100, player.health + 30);
+                if (item.type === 'A') player.ammo += 20;
+                if (item.type === 'S') { player.speed = 25.0; player.speedTimer = 10.0; }
+                if (item.type === 'D') { player.damage = 40; player.damageTimer = 10.0; }
+                
+                player.score += 50;
+                scene.remove(item.mesh);
+                items.splice(i, 1);
+                updateHUD();
+            }
+        }
+    }
+}
+
+function gameLoop(time) {
+    requestAnimationFrame(gameLoop);
+
+    let dt = (time - lastTime) / 1000;
+    lastTime = time;
+    if (dt > 0.1) dt = 0.1; // Cap delta time
+
+    if (!isPlaying || isPaused) return;
+
+    if (isSpeedrun) {
+        currentLevelTime += dt;
+        let mins = Math.floor(currentLevelTime / 60);
+        let secs = Math.floor(currentLevelTime % 60);
+        let ms = Math.floor((currentLevelTime % 1) * 100);
+        document.getElementById('ui-timer').innerText = 
+            `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+    }
+
+    if(player.speedTimer > 0 || player.damageTimer > 0) updateHUD();
+
+    updatePlayer(dt);
+    updateMonsters(dt);
+    updateProjectiles(dt);
+    updateItems(dt);
+
+    renderer.render(scene, camera);
+}
+
+</script>
+</body>
+</html>
